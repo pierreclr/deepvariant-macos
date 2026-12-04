@@ -1,0 +1,107 @@
+diff --git a/deepvariant/native/cli.cc b/deepvariant/native/cli.cc
+index 1012824..515b36a 100644
+--- a/deepvariant/native/cli.cc
++++ b/deepvariant/native/cli.cc
+@@ -1,4 +1,5 @@
+ #include "deepvariant/native/cli.h"
++#include "deepvariant/native/regions.h"
+ 
+ #include <algorithm>
+ #include <cstdio>
+@@ -306,8 +307,7 @@ std::string CanonicalizeRegions(const std::string& regions,
+   }
+   // Split the regions string on the same delimiters as make_examples,
+   // canonicalize each token, then re-join.
+-  std::vector<std::string> tokens = absl::StrSplit(
+-      regions, absl::ByAnyChar(" \t,"), absl::SkipEmpty());
++  std::vector<std::string> tokens = SplitRegionsFlag(regions);
+   std::vector<std::string> out;
+   out.reserve(tokens.size());
+   for (const auto& t : tokens) {
+diff --git a/deepvariant/native/make_examples_main.cc b/deepvariant/native/make_examples_main.cc
+index 8e2825a..83913c0 100644
+--- a/deepvariant/native/make_examples_main.cc
++++ b/deepvariant/native/make_examples_main.cc
+@@ -1554,13 +1554,11 @@ int RunMakeExamples(int argc, char** argv) {
+   {
+     const std::string regions_str = absl::GetFlag(FLAGS_regions);
+     if (!regions_str.empty()) {
+-      inc_regions = absl::StrSplit(regions_str, absl::ByAnyChar(" \t,"),
+-                                   absl::SkipEmpty());
++      inc_regions = SplitRegionsFlag(regions_str);
+     }
+     const std::string excl_str = absl::GetFlag(FLAGS_exclude_regions);
+     if (!excl_str.empty()) {
+-      exc_regions = absl::StrSplit(excl_str, absl::ByAnyChar(" \t,"),
+-                                   absl::SkipEmpty());
++      exc_regions = SplitRegionsFlag(excl_str);
+     }
+   }
+   auto all_regions = BuildCallingRegions(contigs, inc_regions, exc_regions);
+diff --git a/deepvariant/native/regions.cc b/deepvariant/native/regions.cc
+index df35ce2..c6f0e72 100644
+--- a/deepvariant/native/regions.cc
++++ b/deepvariant/native/regions.cc
+@@ -74,6 +74,44 @@ bool ParseRegionString(
+   return true;
+ }
+ 
++std::vector<std::string> SplitRegionsFlag(const std::string& flag) {
++  std::vector<std::string> out;
++  std::string cur;
++  auto flush = [&]() {
++    if (!cur.empty()) out.push_back(cur);
++    cur.clear();
++  };
++  auto is_digit = [&](size_t i) {
++    return i < flag.size() && std::isdigit(static_cast<unsigned char>(flag[i]));
++  };
++  for (size_t i = 0; i < flag.size(); ++i) {
++    const char c = flag[i];
++    if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
++      flush();
++    } else if (c == ',') {
++      // Thousands separator iff we are inside the numeric part of a literal
++      // (a ':' was seen, previous char is a digit) and exactly three digits
++      // follow, themselves followed by ',', '-', whitespace or end of string.
++      const bool in_range = cur.find(':') != std::string::npos && !cur.empty() &&
++                            std::isdigit(static_cast<unsigned char>(cur.back()));
++      const bool three = is_digit(i + 1) && is_digit(i + 2) && is_digit(i + 3);
++      const size_t n = i + 4;
++      const bool boundary = n >= flag.size() || flag[n] == ',' ||
++                            flag[n] == '-' || flag[n] == ' ' ||
++                            flag[n] == '\t' || flag[n] == '\r' || flag[n] == '\n';
++      if (in_range && three && boundary) {
++        cur.push_back(c);  // ParseRegionString strips it.
++      } else {
++        flush();
++      }
++    } else {
++      cur.push_back(c);
++    }
++  }
++  flush();
++  return out;
++}
++
+ std::vector<nucleus::genomics::v1::Range> BuildCallingRegions(
+     const std::vector<nucleus::genomics::v1::ContigInfo>& contigs,
+     const std::vector<std::string>& regions_to_include,
+diff --git a/deepvariant/native/regions.h b/deepvariant/native/regions.h
+index fde9131..c5d2ba5 100644
+--- a/deepvariant/native/regions.h
++++ b/deepvariant/native/regions.h
+@@ -17,6 +17,13 @@ bool ParseRegionString(
+     const std::unordered_map<std::string, int64_t>& contig_lengths,
+     nucleus::genomics::v1::Range* out);
+ 
++// Split a --regions / --exclude_regions flag value into region literals.
++// Separators: whitespace (as upstream) and commas (port extension), except
++// that a comma used as a thousands separator inside a literal is kept:
++// "chr20:10,000,000-10,010,000" is ONE region (upstream quick-start syntax),
++// while "chr1,chr2" and "chr1:1-5,chr2:3-4" are two.
++std::vector<std::string> SplitRegionsFlag(const std::string& flag);
++
+ // Build calling regions from reference contigs intersected with
+ // user-specified region strings. An empty regions_to_include means
+ // "all contigs". Regions in regions_to_exclude are subtracted.

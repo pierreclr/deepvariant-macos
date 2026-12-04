@@ -1,0 +1,9 @@
+src/
+prefix/
+build/
+venv/
+donnees/
+modeles/
+sorties/
+logs/
+__pycache__/

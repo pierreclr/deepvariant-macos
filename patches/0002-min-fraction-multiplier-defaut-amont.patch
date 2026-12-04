@@ -1,0 +1,18 @@
+diff --git a/deepvariant/native/make_examples_main.cc b/deepvariant/native/make_examples_main.cc
+index 83913c0..60c5248 100644
+--- a/deepvariant/native/make_examples_main.cc
++++ b/deepvariant/native/make_examples_main.cc
+@@ -502,6 +502,13 @@ MakeExamplesOptions BuildOptions(const std::string& sample_name,
+ 
+   // Variant caller options.
+   VariantCallerOptions vc_opts;
++  // Upstream default of --vsc_min_fraction_multiplier (make_examples_options.py).
++  // Without it the proto default (0) disables the candidate allele-fraction
++  // thresholds in the single-sample path (multi_sample::VariantCaller re-tests
++  // a rejected allele against min_fraction * multiplier). Trio / somatic /
++  // pangenome paths override this value afterwards. Reported with analysis in
++  // IPNP-BIPN/deepvariant PR #7 (comment 6519906395).
++  vc_opts.set_min_fraction_multiplier(1.0f);
+   // The caller emits methylated reference sites (alt='.') as candidates only
+   // when this is set; they become the methylated_ref_sites for methylation-
+   // aware phasing below.

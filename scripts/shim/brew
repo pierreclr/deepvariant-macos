@@ -1,0 +1,12 @@
+#!/bin/bash
+# Faux « brew » minimal : le portage (cmake/deps.cmake) interroge Homebrew par
+# « brew --prefix <paquet> » pour localiser htslib, libdeflate, abseil, protobuf,
+# re2 et boost. Homebrew est absent (et interdit) ici : on repond toujours par le
+# prefixe local ou 02_deps.sh a tout compile depuis les sources.
+# N'installe rien, ne telecharge rien.
+: "${DV_DEPS_PREFIX:?DV_DEPS_PREFIX non defini}"
+case "${1:-}" in
+  --prefix) echo "$DV_DEPS_PREFIX" ;;
+  --version) echo "faux-brew (prefixe local $DV_DEPS_PREFIX)" ;;
+  *) echo "faux brew : seule la sous-commande --prefix est geree (recu : $*)" >&2; exit 1 ;;
+esac
