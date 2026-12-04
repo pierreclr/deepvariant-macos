@@ -59,6 +59,29 @@ HG003 chr20 against GIAB v4.2.1 (simple comparator, not hap.py), Google's publis
 
 The output is **not byte-identical** to Google's: 142 PASS sites differ (0.13 %). The cause has not been analysed.
 
+## Low-coverage accuracy: DeepVariant alone vs. imputation (HG002, chr20, ~4.5x)
+
+DeepVariant is built for 30x data. At very low coverage (a ~4.5x "survey" genome), calling variants one sample at a time misses most of them, and imputing from the reads against a reference panel does much better. Measured on a public benchmark so anyone can reproduce it:
+
+- Sample: HG002 (GIAB), Ultima Genomics reads, chr20, GRCh38, down-sampled to ~4.5x.
+- Truth: GIAB v4.2.1, biallelic variants in high-confidence regions (71,308 SNPs, 10,543 indels).
+- Panel: 1000 Genomes 30x (HG002 is not part of it).
+- "Recall" = true variants found with the right genotype; "precision" = non-reference calls that are exactly right.
+
+| Method | SNP recall | SNP precision | Indel recall | Indel precision |
+|---|---|---|---|---|
+| DeepVariant alone (standard model) | 58.8 % | 90.9 % | 40.7 % | 23.0 % |
+| GLIMPSE2 on reads, SNP-only panel | 96.9 % | 99.0 % | not called | not called |
+| GLIMPSE2 on reads, SNP + indel panel | 96.9 % | 99.0 % | 89.5 % | 86.8 % |
+| DeepVariant likelihoods fed to GLIMPSE2 (SNP panel) | 96.4 % | 98.7 % | not called | not called |
+
+What this says, and what it does not:
+
+- At ~4.5x, imputation from reads beats single-sample calling by a wide margin; feeding DeepVariant's likelihoods to the imputer did not help here.
+- Adding indels to the panel costs nothing on SNPs and recovers about nine indels in ten.
+- One sample, one chromosome, one sequencing technology: an order of magnitude, not a general benchmark.
+- Imputation only finds variants that exist in the panel. Rare variants are out of reach at this depth, whatever the method.
+
 ## Fixes applied to the port (`patches/`)
 
 1. `0001-regions-separateur-de-milliers.patch`: `--regions "chr20:10,000,000-10,010,000"` (the syntax of the
